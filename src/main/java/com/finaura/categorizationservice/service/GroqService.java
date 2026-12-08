@@ -1,7 +1,11 @@
 package com.finaura.categorizationservice.service;
 
+import java.time.Duration;
 import java.util.List;
 import java.util.Map;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.stereotype.Service;
@@ -9,11 +13,10 @@ import org.springframework.web.reactive.function.client.WebClient;
 
 @Service
 public class GroqService {
-
+    private static final Logger log = LoggerFactory.getLogger(GroqService.class);
     private final WebClient webClient;
 
-    public GroqService() {
-        String apiKey = System.getenv("GROQ_API_KEY") != null ? System.getenv("GROQ_API_KEY") : System.getProperty("GROQ_API_KEY");
+    public GroqService(@Value("${groq.api.key}") String apiKey) {
         this.webClient = WebClient.builder()
                 .baseUrl("https://api.groq.com/openai/v1")
                 .defaultHeader(HttpHeaders.AUTHORIZATION, "Bearer " + apiKey)
@@ -23,11 +26,7 @@ public class GroqService {
 
     @SuppressWarnings("unchecked")
     public String categorizeExpense(String item, String merchant, String notes) {
-        System.out.println("\n========== GROQ REQUEST ==========");
-        System.out.println("Item     : " + item);
-        System.out.println("Merchant : " + merchant);
-        System.out.println("Notes    : " + notes);
-        System.out.println("==================================");
+        log.debug("Groq request — item: {}, merchant: {}, notes: {}", item, merchant, notes);
 
         String prompt = 
         """
@@ -53,19 +52,18 @@ public class GroqService {
             - No extra words
         """.formatted(item, merchant, notes);
 
-        Map<String, Object> requestBody = Map.of("model", "llama-3.3-70b-versatile", "messages", List.of(Map.of("role", "user", "content", prompt)), "temperature", 0);
+        Map<String, Object> requestBody = Map.of("model", "openai/gpt-oss-120b", "messages", List.of(Map.of("role", "user", "content", prompt)), "temperature", 0);
         
         Map<String, Object> response = webClient.post()
                     .uri("/chat/completions")
                     .bodyValue(requestBody)
                     .retrieve()
                     .bodyToMono(Map.class)
+                    .timeout(Duration.ofSeconds(30))
                     .block();
         if (response == null) throw new RuntimeException("Groq returned null response");
 
-        System.out.println("\n========== RAW RESPONSE ==========");
-        System.out.println(response);
-        System.out.println("==================================");
+        log.debug("Groq raw response: {}", response);
 
         List<Map<String, Object>> choices = (List<Map<String, Object>>) response.get("choices");
         if(choices == null) throw new RuntimeException("No choices returned by Groq");
@@ -74,9 +72,7 @@ public class GroqService {
         if(message == null) throw new RuntimeException("No message found in Groq Response");
 
         String category = message.get("content").toString().trim();
-        System.out.println("\n========== CATEGORY ==========");
-        System.out.println(category);
-        System.out.println("==============================");
+        log.debug("Resolved category: {}", category);
 
         return category;
     }

@@ -1,6 +1,7 @@
 package com.finaura.categorizationservice.service;
 
 import java.util.List;
+import org.bson.types.ObjectId;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.finaura.categorizationservice.model.Category;
@@ -78,7 +79,7 @@ public class WorkerService {
                         log.info("Category already exists for lookup key: {}", lookupKey);
                     }
 
-                    Query query = new Query(Criteria.where("_id").is(job.getExpenseId()));
+                    Query query = new Query(Criteria.where("_id").is(new ObjectId(job.getExpenseId())));
                     Update update = new Update().set("category", category).set("status", "COMPLETED");
                     UpdateResult updateResult = mongoTemplate.updateFirst(query, update, "expenses");
 
